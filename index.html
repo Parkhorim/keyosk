@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>커피 키오스크 작동 안내 시뮬레이터</title>
+    <!-- Tailwind CSS 로드 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 터치 기기(키오스크) 특성을 반영하여 텍스트 드래그 선택 방지 및 스크롤바 숨김 */
+        body {
+            user-select: none;
+            -webkit-user-select: none;
+            -ms-user-select: none;
+            background-color: #f3f4f6; /* 배경은 회색으로 하여 키오스크 화면이 돋보이게 함 */
+        }
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* 페이드 인 애니메이션 */
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <!-- 키오스크 메인 컨테이너 (세로형 모바일/키오스크 비율 시뮬레이션) -->
+    <div id="kiosk-container" class="relative w-full max-w-md h-[850px] max-h-screen bg-white shadow-2xl overflow-hidden flex flex-col border-4 border-gray-800 rounded-xl sm:rounded-2xl">
+        
+        <!-- 상단 실시간 안내 가이드 배너 -->
+        <div id="guide-banner" class="bg-blue-600 text-white text-center py-3 px-4 text-base font-bold flex items-center justify-center gap-2 z-50">
+            <span class="text-xl animate-bounce">💡</span>
+            <span id="guide-text">안내: 화면을 터치하여 주문을 시작하세요.</span>
+        </div>
+
+        <!-- 1. 시작 화면 -->
+        <div id="screen-welcome" class="screen flex flex-col items-center justify-center flex-1 bg-amber-50 cursor-pointer fade-in relative" onclick="showScreen('menu')">
+            <div class="text-9xl mb-6 animate-pulse">☕</div>
+            <h1 class="text-4xl font-extrabold text-gray-800 mb-4">맛있는 카페</h1>
+            <p class="text-2xl font-bold text-red-500 bg-white px-6 py-3 rounded-full shadow-md animate-bounce">
+                주문하시려면 화면을 터치하세요
+            </p>
+            <p class="text-gray-500 mt-10 text-sm">매장 / 포장 선택은 다음 화면에서 진행됩니다.</p>
+        </div>
+
+        <!-- 2. 메뉴 선택 화면 -->
+        <div id="screen-menu" class="screen hidden flex-col flex-1 bg-gray-50 fade-in">
+            <!-- 매장/포장 선택 탭 (단순 UI용) -->
+            <div class="flex border-b text-lg font-bold">
+                <button class="flex-1 py-3 text-center bg-white text-red-500 border-b-4 border-red-500">매장 식사</button>
+                <button class="flex-1 py-3 text-center bg-gray-100 text-gray-400">포장 하기</button>
+            </div>
+            
+            <!-- 카테고리 탭 -->
+            <div class="flex overflow-x-auto no-scrollbar bg-white border-b sticky top-0 z-10" id="category-tabs">
+                <!-- JS에서 카테고리 생성 -->
+            </div>
+
+            <!-- 메뉴 리스트 -->
+            <div class="flex-1 overflow-y-auto p-4 grid grid-cols-2 gap-4" id="menu-list">
+                <!-- JS에서 메뉴 아이템 생성 -->
+            </div>
+
+            <!-- 하단 장바구니 요약바 -->
+            <div class="bg-white border-t p-4 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
+                <div class="flex justify-between items-end mb-3">
+                    <div>
+                        <span class="text-sm text-gray-500">선택한 상품</span>
+                        <div class="text-lg font-bold text-gray-800"><span id="cart-count">0</span>개</div>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-sm text-gray-500">총 결제금액</span>
+                        <div class="text-2xl font-extrabold text-red-500"><span id="cart-total">0</span>원</div>
+                    </div>
+                </div>
+                <button onclick="goToCartSummary()" class="w-full bg-red-500 text-white font-bold text-xl py-4 rounded-xl shadow-lg active:bg-red-600 transition-colors">
+                    결제하기
+                </button>
+            </div>
+        </div>
+
+        <!-- 3. 옵션 선택 모달 (팝업) -->
+        <div id="modal-options" class="hidden absolute inset-0 bg-black bg-opacity-60 z-50 flex items-center justify-center p-4">
+            <div class="bg-white w-full max-w-sm rounded-2xl overflow-hidden flex flex-col fade-in">
+                <div class="p-6 pb-2">
+                    <h2 class="text-2xl font-bold text-gray-800 mb-1" id="opt-item-name">상품명</h2>
+                    <p class="text-gray-500 mb-4" id="opt-item-price">0원</p>
+                    
+                    <!-- 옵션 1: 온도 -->
+                    <div class="mb-5" id="opt-group-temp">
+                        <h3 class="text-sm font-bold text-gray-700 mb-2">온도 선택 (필수)</h3>
+                        <div class="flex gap-2">
+                            <button onclick="selectOption('temp', 'hot')" id="btn-opt-hot" class="flex-1 py-3 border-2 rounded-lg font-bold text-red-500 border-red-500 bg-red-50">HOT</button>
+                            <button onclick="selectOption('temp', 'iced')" id="btn-opt-iced" class="flex-1 py-3 border-2 border-gray-200 rounded-lg font-bold text-gray-500">ICED</button>
+                        </div>
+                    </div>
+
+                    <!-- 옵션 2: 사이즈 -->
+                    <div class="mb-5">
+                        <h3 class="text-sm font-bold text-gray-700 mb-2">사이즈 선택 (필수)</h3>
+                        <div class="flex gap-2">
+                            <button onclick="selectOption('size', 'regular')" id="btn-opt-regular" class="flex-1 py-3 border-2 border-gray-800 rounded-lg font-bold text-gray-800 bg-gray-50">기본 (Regular)</button>
+                            <button onclick="selectOption('size', 'large')" id="btn-opt-large" class="flex-1 py-3 border-2 border-gray-200 rounded-lg font-bold text-gray-500">라지 (Large) <br><span class="text-sm text-red-500">+500원</span></button>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 팝업 하단 버튼 -->
+                <div class="flex border-t">
+                    <button onclick="closeOptionsModal()" class="flex-1 py-4 bg-gray-100 text-gray-600 font-bold text-lg">취소</button>
+                    <button onclick="addToCart()" class="flex-1 py-4 bg-red-500 text-white font-bold text-lg">장바구니 담기</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. 장바구니 확인(주문 내역) 화면 -->
+        <div id="screen-cart" class="screen hidden flex-col flex-1 bg-gray-50 fade-in">
+            <div class="p-4 bg-white border-b flex justify-between items-center sticky top-0 z-10">
+                <h2 class="text-xl font-bold text-gray-800">주문 내역 확인</h2>
+                <button onclick="showScreen('menu')" class="text-gray-500 font-bold border px-3 py-1 rounded">메뉴 추가하기</button>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto p-4 space-y-3" id="cart-detail-list">
+                <!-- JS에서 장바구니 리스트 생성 -->
+            </div>
+
+            <div class="bg-white border-t p-4 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
+                <div class="flex justify-between items-center mb-4">
+                    <span class="text-lg font-bold text-gray-700">총 결제금액</span>
+                    <div class="text-3xl font-extrabold text-red-500"><span id="cart-detail-total">0</span>원</div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="clearCart()" class="w-1/3 bg-gray-200 text-gray-700 font-bold text-lg py-4 rounded-xl">전체삭제</button>
+                    <button onclick="showScreen('payment')" class="w-2/3 bg-blue-600 text-white font-bold text-xl py-4 rounded-xl shadow-lg">결제 진행하기</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. 결제 수단 선택 화면 -->
+        <div id="screen-payment" class="screen hidden flex-col flex-1 bg-gray-50 fade-in">
+            <div class="p-6 text-center">
+                <h2 class="text-2xl font-bold text-gray-800 mb-2">결제 수단을 선택해주세요</h2>
+                <p class="text-gray-500 mb-8">안내에 따라 결제를 진행해 주시기 바랍니다.</p>
+                
+                <div class="grid grid-cols-2 gap-4">
+                    <button onclick="processPayment('card')" class="bg-white border-2 border-gray-200 p-6 rounded-2xl shadow-sm hover:border-blue-500 active:bg-blue-50 flex flex-col items-center justify-center gap-3 transition-colors">
+                        <div class="text-4xl">💳</div>
+                        <span class="font-bold text-lg">신용/체크카드</span>
+                    </button>
+                    <button onclick="processPayment('app')" class="bg-white border-2 border-gray-200 p-6 rounded-2xl shadow-sm hover:border-blue-500 active:bg-blue-50 flex flex-col items-center justify-center gap-3 transition-colors">
+                        <div class="text-4xl">📱</div>
+                        <span class="font-bold text-lg">모바일 페이<br><span class="text-xs font-normal text-gray-500">(삼성, 애플, 카카오 등)</span></span>
+                    </button>
+                    <button onclick="processPayment('barcode')" class="bg-white border-2 border-gray-200 p-6 rounded-2xl shadow-sm hover:border-blue-500 active:bg-blue-50 flex flex-col items-center justify-center gap-3 transition-colors">
+                        <div class="text-4xl">🧾</div>
+                        <span class="font-bold text-lg">바코드/QR 결제</span>
+                    </button>
+                    <button onclick="showScreen('cart')" class="bg-gray-100 p-6 rounded-2xl shadow-sm active:bg-gray-200 flex flex-col items-center justify-center gap-3">
+                        <div class="text-4xl">↩️</div>
+                        <span class="font-bold text-lg text-gray-600">이전으로</span>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- 결제 진행중 오버레이 -->
+            <div id="payment-processing" class="hidden absolute inset-0 bg-white z-50 flex-col items-center justify-center">
+                <div class="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mb-6"></div>
+                <h2 class="text-2xl font-bold text-gray-800 mb-2" id="payment-msg-title">결제 진행 중...</h2>
+                <p class="text-gray-500 text-center" id="payment-msg-desc">카드를 단말기에서 빼지 마세요.</p>
+            </div>
+        </div>
+
+        <!-- 6. 완료 화면 -->
+        <div id="screen-complete" class="screen hidden flex-col flex-1 bg-blue-600 text-white items-center justify-center fade-in text-center p-6">
+            <div class="text-7xl mb-6 bg-white text-blue-600 rounded-full p-4">✅</div>
+            <h1 class="text-3xl font-extrabold mb-2">결제가 완료되었습니다</h1>
+            <p class="text-xl mb-8">주문번호를 확인해주세요</p>
+            
+            <div class="bg-white text-gray-800 w-full max-w-xs rounded-2xl p-6 shadow-xl mb-8 relative">
+                <!-- 영수증 지그재그 모양 효과 -->
+                <div class="absolute -bottom-2 left-0 right-0 h-4 bg-white" style="mask-image: radial-gradient(circle 5px at 10px 0, transparent 0, transparent 10px, black 11px); mask-size: 20px 10px; mask-repeat: repeat-x;"></div>
+                
+                <p class="text-gray-500 text-sm mb-1">주문번호</p>
+                <div class="text-6xl font-extrabold text-blue-600 mb-4" id="order-number">101</div>
+                <hr class="mb-4 border-dashed border-gray-300">
+                <p class="font-bold">이용해 주셔서 감사합니다.</p>
+                <p class="text-sm text-gray-500 mt-1">영수증은 아래에서 나옵니다.</p>
+            </div>
+            
+            <p class="text-blue-200 text-sm animate-pulse" id="countdown-text">5초 후 처음 화면으로 돌아갑니다...</p>
+        </div>
+
+    </div>
+
+    <script>
+        /* ================= 데이터 및 상태 관리 ================= */
+        const categories = [
+            { id: 'coffee', name: '커피' },
+            { id: 'beverage', name: '음료/에이드' },
+            { id: 'dessert', name: '디저트' }
+        ];
+
+        const menuData = [
+            // 커피
+            { id: 'm1', category: 'coffee', name: '아메리카노', price: 2000, img: '☕', hasTemp: true },
+            { id: 'm2', category: 'coffee', name: '카페라떼', price: 2500, img: '🥛', hasTemp: true },
+            { id: 'm3', category: 'coffee', name: '바닐라라떼', price: 3000, img: '🍯', hasTemp: true },
+            { id: 'm4', category: 'coffee', name: '카페모카', price: 3300, img: '🍫', hasTemp: true },
+            // 음료
+            { id: 'm5', category: 'beverage', name: '복숭아 아이스티', price: 2500, img: '🍑', hasTemp: false },
+            { id: 'm6', category: 'beverage', name: '레몬 에이드', price: 3500, img: '🍋', hasTemp: false },
+            { id: 'm7', category: 'beverage', name: '딸기 스무디', price: 4000, img: '🍓', hasTemp: false },
+            // 디저트
+            { id: 'm8', category: 'dessert', name: '초코 케이크', price: 4500, img: '🍰', hasTemp: false },
+            { id: 'm9', category: 'dessert', name: '마카롱', price: 2000, img: '🍪', hasTemp: false },
+            { id: 'm10', category: 'dessert', name: '크로플', price: 3500, img: '🥐', hasTemp: false },
+        ];
+
+        // 앱 상태
+        let currentCategory = 'coffee';
+        let cart = []; 
+        let selectedItemForOptions = null;
+        let currentOptions = { temp: 'hot', size: 'regular' };
+        
+        // 안내 메시지 데이터
+        const guideMessages = {
+            'welcome': "안내: 화면 중앙을 가볍게 터치하여 주문을 시작하세요.",
+            'menu': "안내: 위쪽 탭에서 메뉴 종류를 고르고, 상품을 터치하여 담으세요.",
+            'cart': "안내: 주문할 내역이 맞는지 확인 후 '결제 진행하기'를 누르세요.",
+            'payment': "안내: 원하시는 결제 수단을 터치해 주세요.",
+            'complete': "안내: 결제가 완료되었습니다. 주문번호를 확인하세요."
+        };
+
+        /* ================= UI 렌더링 함수 ================= */
+
+        // 1. 카테고리 탭 렌더링
+        function renderCategories() {
+            const tabsContainer = document.getElementById('category-tabs');
+            tabsContainer.innerHTML = '';
+            
+            categories.forEach(cat => {
+                const isSelected = cat.id === currentCategory;
+                const btn = document.createElement('button');
+                btn.className = `flex-none px-6 py-4 font-bold text-lg whitespace-nowrap transition-colors border-b-4 ${isSelected ? 'text-gray-800 border-gray-800' : 'text-gray-400 border-transparent'}`;
+                btn.innerText = cat.name;
+                btn.onclick = () => {
+                    currentCategory = cat.id;
+                    renderCategories();
+                    renderMenu();
+                };
+                tabsContainer.appendChild(btn);
+            });
+        }
+
+        // 2. 메뉴 아이템 렌더링
+        function renderMenu() {
+            const listContainer = document.getElementById('menu-list');
+            listContainer.innerHTML = '';
+            
+            const filteredMenu = menuData.filter(m => m.category === currentCategory);
+            
+            filteredMenu.forEach(item => {
+                const card = document.createElement('div');
+                card.className = "bg-white p-4 rounded-2xl shadow-sm border border-gray-100 flex flex-col items-center justify-center cursor-pointer active:bg-gray-50 active:scale-95 transition-transform";
+                card.onclick = () => openOptionsModal(item);
+                
+                card.innerHTML = `
+                    <div class="text-6xl mb-3 bg-gray-50 w-24 h-24 flex items-center justify-center rounded-full">${item.img}</div>
+                    <div class="text-center w-full">
+                        <div class="font-bold text-gray-800 text-[15px] mb-1 truncate">${item.name}</div>
+                        <div class="text-red-500 font-bold">${item.price.toLocaleString()}원</div>
+                    </div>
+                `;
+                listContainer.appendChild(card);
+            });
+        }
+
+        // 3. 장바구니 렌더링 (하단 요약 및 확인 화면 모두)
+        function updateCartUI() {
+            let totalCount = 0;
+            let totalPrice = 0;
+            
+            cart.forEach(item => {
+                totalCount += item.quantity;
+                totalPrice += (item.basePrice + item.optionPrice) * item.quantity;
+            });
+
+            // 메뉴 하단 요약 업데이트
+            document.getElementById('cart-count').innerText = totalCount;
+            document.getElementById('cart-total').innerText = totalPrice.toLocaleString();
+            
+            // 장바구니 상세 화면 업데이트
+            const cartDetailList = document.getElementById('cart-detail-list');
+            cartDetailList.innerHTML = '';
+            
+            if (cart.length === 0) {
+                cartDetailList.innerHTML = '<div class="text-center text-gray-400 py-10 mt-10">장바구니가 비어있습니다.<br>이전 화면으로 돌아가 메뉴를 추가해주세요.</div>';
+                document.getElementById('cart-detail-total').innerText = "0";
+                return;
+            }
+
+            cart.forEach((item, index) => {
+                const itemTotal = (item.basePrice + item.optionPrice) * item.quantity;
+                let optionText = [];
+                if (item.temp) optionText.push(item.temp === 'hot' ? 'HOT' : 'ICED');
+                if (item.size) optionText.push(item.size === 'large' ? 'Large(+500원)' : 'Regular');
+                
+                const optionString = optionText.length > 0 ? `<div class="text-xs text-gray-500 mt-1">${optionText.join(' / ')}</div>` : '';
+
+                const row = document.createElement('div');
+                row.className = "bg-white p-4 rounded-xl border flex items-center justify-between";
+                row.innerHTML = `
+                    <div class="flex-1">
+                        <div class="font-bold text-gray-800">${item.name}</div>
+                        ${optionString}
+                        <div class="text-red-500 font-bold mt-1">${itemTotal.toLocaleString()}원</div>
+                    </div>
+                    <div class="flex items-center gap-3 bg-gray-50 border rounded-lg p-1">
+                        <button onclick="changeQuantity(${index}, -1)" class="w-8 h-8 flex items-center justify-center bg-white rounded shadow-sm text-gray-600 font-bold">-</button>
+                        <span class="font-bold w-4 text-center">${item.quantity}</span>
+                        <button onclick="changeQuantity(${index}, 1)" class="w-8 h-8 flex items-center justify-center bg-white rounded shadow-sm text-gray-600 font-bold">+</button>
+                    </div>
+                    <button onclick="removeCartItem(${index})" class="ml-4 text-gray-400 p-2 text-xl hover:text-red-500">×</button>
+                `;
+                cartDetailList.appendChild(row);
+            });
+            
+            document.getElementById('cart-detail-total').innerText = totalPrice.toLocaleString();
+        }
+
+        /* ================= 모달 및 옵션 처리 ================= */
+        function openOptionsModal(item) {
+            selectedItemForOptions = item;
+            
+            // 디폴트 옵션 초기화
+            currentOptions = {
+                temp: item.category === 'beverage' ? 'iced' : 'hot', // 음료/에이드는 기본 아이스
+                size: 'regular'
+            };
+            
+            document.getElementById('opt-item-name').innerText = item.name;
+            document.getElementById('opt-item-price').innerText = item.price.toLocaleString() + '원';
+            
+            // 커피류(hasTemp)만 온도 선택 표시
+            const tempGroup = document.getElementById('opt-group-temp');
+            if (item.hasTemp) {
+                tempGroup.style.display = 'block';
+                updateOptionUI('temp');
+            } else {
+                tempGroup.style.display = 'none';
+                currentOptions.temp = null; // 온도 옵션 없음
+            }
+            
+            // 디저트는 사이즈도 없음 (단순화를 위해 카테고리로 필터)
+            const sizeGroup = document.getElementById('btn-opt-regular').parentNode.parentNode;
+            if (item.category === 'dessert') {
+                sizeGroup.style.display = 'none';
+                currentOptions.size = null;
+            } else {
+                sizeGroup.style.display = 'block';
+                updateOptionUI('size');
+            }
+
+            document.getElementById('modal-options').classList.remove('hidden');
+            
+            // 가이드 텍스트 변경
+            setGuideText("안내: 원하시는 온도와 사이즈를 선택한 후 담기 버튼을 누르세요.");
+        }
+
+        function closeOptionsModal() {
+            document.getElementById('modal-options').classList.add('hidden');
+            selectedItemForOptions = null;
+            setGuideText(guideMessages['menu']); // 가이드 원복
+        }
+
+        function selectOption(type, value) {
+            currentOptions[type] = value;
+            updateOptionUI(type);
+        }
+
+        function updateOptionUI(type) {
+            if (type === 'temp') {
+                const isHot = currentOptions.temp === 'hot';
+                const btnHot = document.getElementById('btn-opt-hot');
+                const btnIced = document.getElementById('btn-opt-iced');
+                
+                btnHot.className = `flex-1 py-3 border-2 rounded-lg font-bold ${isHot ? 'text-red-500 border-red-500 bg-red-50' : 'border-gray-200 text-gray-500'}`;
+                btnIced.className = `flex-1 py-3 border-2 rounded-lg font-bold ${!isHot ? 'text-blue-500 border-blue-500 bg-blue-50' : 'border-gray-200 text-gray-500'}`;
+            } else if (type === 'size') {
+                const isReg = currentOptions.size === 'regular';
+                const btnReg = document.getElementById('btn-opt-regular');
+                const btnLarge = document.getElementById('btn-opt-large');
+                
+                btnReg.className = `flex-1 py-3 border-2 rounded-lg font-bold ${isReg ? 'text-gray-800 border-gray-800 bg-gray-50' : 'border-gray-200 text-gray-500'}`;
+                btnLarge.className = `flex-1 py-3 border-2 rounded-lg font-bold ${!isReg ? 'text-gray-800 border-gray-800 bg-gray-50' : 'border-gray-200 text-gray-500'}`;
+            }
+        }
+
+        function addToCart() {
+            if (!selectedItemForOptions) return;
+
+            const optionPrice = currentOptions.size === 'large' ? 500 : 0;
+            
+            // 동일한 옵션의 상품이 있는지 확인
+            const existingItemIndex = cart.findIndex(i => 
+                i.id === selectedItemForOptions.id && 
+                i.temp === currentOptions.temp && 
+                i.size === currentOptions.size
+            );
+
+            if (existingItemIndex > -1) {
+                cart[existingItemIndex].quantity += 1;
+            } else {
+                cart.push({
+                    id: selectedItemForOptions.id,
+                    name: selectedItemForOptions.name,
+                    basePrice: selectedItemForOptions.price,
+                    optionPrice: optionPrice,
+                    temp: currentOptions.temp,
+                    size: currentOptions.size,
+                    quantity: 1
+                });
+            }
+
+            updateCartUI();
+            closeOptionsModal();
+            
+            // 간단한 시각적 피드백
+            const cartCountEl = document.getElementById('cart-count');
+            cartCountEl.classList.add('text-red-600', 'scale-150', 'transition-transform');
+            setTimeout(() => {
+                cartCountEl.classList.remove('text-red-600', 'scale-150');
+            }, 300);
+        }
+
+        /* ================= 장바구니 조작 ================= */
+        function changeQuantity(index, delta) {
+            cart[index].quantity += delta;
+            if (cart[index].quantity <= 0) {
+                cart.splice(index, 1);
+            }
+            updateCartUI();
+            
+            // 장바구니가 비었을 경우 다시 메뉴로 이동
+            if(cart.length === 0 && !document.getElementById('screen-cart').classList.contains('hidden')){
+                // 커스텀 알림 모달을 띄우는 것이 좋지만 시뮬레이터 편의상 텍스트 안내로 대체함
+            }
+        }
+
+        function removeCartItem(index) {
+            cart.splice(index, 1);
+            updateCartUI();
+        }
+
+        function clearCart() {
+            cart = [];
+            updateCartUI();
+            showScreen('menu'); // 다 지우면 메뉴로 돌아감
+        }
+
+        function goToCartSummary() {
+            if (cart.length === 0) {
+                // 키오스크 특징: 장바구니가 비어있을 때 결제 시도 시 시각적 안내
+                const btn = document.querySelector('#screen-menu button.bg-red-500');
+                const origText = btn.innerText;
+                btn.innerText = "메뉴를 먼저 담아주세요!";
+                btn.classList.replace('bg-red-500', 'bg-gray-500');
+                setTimeout(() => {
+                    btn.innerText = origText;
+                    btn.classList.replace('bg-gray-500', 'bg-red-500');
+                }, 1500);
+                return;
+            }
+            showScreen('cart');
+        }
+
+        /* ================= 화면 전환 및 결제 프로세스 ================= */
+        function hideAllScreens() {
+            document.querySelectorAll('.screen').forEach(el => el.classList.add('hidden'));
+        }
+
+        function setGuideText(text) {
+            const guide = document.getElementById('guide-text');
+            guide.innerText = text;
+            // 애니메이션 리셋으로 주목도 높임
+            guide.parentElement.classList.remove('bg-blue-600');
+            void guide.offsetWidth; // reflow
+            guide.parentElement.classList.add('bg-blue-600');
+        }
+
+        function showScreen(screenId) {
+            hideAllScreens();
+            document.getElementById(`screen-${screenId}`).classList.remove('hidden');
+            
+            // 상태에 따른 가이드 메시지 변경
+            if (guideMessages[screenId]) {
+                setGuideText(guideMessages[screenId]);
+            }
+        }
+
+        function processPayment(method) {
+            // 결제 진행 오버레이 표시
+            const overlay = document.getElementById('payment-processing');
+            const title = document.getElementById('payment-msg-title');
+            const desc = document.getElementById('payment-msg-desc');
+            
+            overlay.classList.remove('hidden');
+            overlay.classList.add('flex'); // tailwind hidden 제거 후 flex 적용을 위해
+
+            if (method === 'card') {
+                title.innerText = "IC카드를 꽂아주세요";
+                desc.innerText = "결제가 완료될 때까지 카드를 빼지 마세요.";
+            } else if (method === 'app') {
+                title.innerText = "휴대폰을 단말기에 대주세요";
+                desc.innerText = "삼성페이, 애플페이 등";
+            } else {
+                title.innerText = "바코드를 스캐너에 인식시켜주세요";
+                desc.innerText = "화면을 밝게 해주세요.";
+            }
+
+            // 시뮬레이션: 3초 후 결제 완료 처리
+            setTimeout(() => {
+                overlay.classList.add('hidden');
+                overlay.classList.remove('flex');
+                completeOrder();
+            }, 3000);
+        }
+
+        function completeOrder() {
+            showScreen('complete');
+            
+            // 랜덤 주문번호 생성 (100 ~ 999)
+            const orderNo = Math.floor(Math.random() * 900) + 100;
+            document.getElementById('order-number').innerText = orderNo;
+            
+            // 장바구니 초기화
+            cart = [];
+            updateCartUI();
+            
+            // 5초 후 자동 홈으로
+            let countdown = 5;
+            const countText = document.getElementById('countdown-text');
+            
+            const timer = setInterval(() => {
+                countdown--;
+                countText.innerText = `${countdown}초 후 처음 화면으로 돌아갑니다...`;
+                
+                if (countdown <= 0) {
+                    clearInterval(timer);
+                    // 현재 화면이 여전히 완료 화면일때만 돌아감
+                    if (!document.getElementById('screen-complete').classList.contains('hidden')) {
+                        showScreen('welcome');
+                    }
+                }
+            }, 1000);
+        }
+
+        /* ================= 초기화 ================= */
+        window.onload = () => {
+            renderCategories();
+            renderMenu();
+            updateCartUI();
+            showScreen('welcome');
+        };
+
+    </script>
+</body>
+</html>
